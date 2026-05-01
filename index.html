@@ -1,0 +1,2203 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="description" content="Nexify Connect is a premium realtime communication platform for messaging, calls, rooms, and social discovery.">
+  <title>Nexify Connect</title>
+  <link rel="icon" href="./assets/nexify-connect-logo.png?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/nexify-connect-logo.png?v=6">
+  <link rel="stylesheet" href="./style.css?v=19">
+  <script>
+    // Public launch config:
+    // window.__ZCHAT_API_BASE__ = "https://your-render-or-railway-api.example.com";
+    // window.__ZCHAT_RTC_CONFIG__ = {
+    //   iceServers: [
+    //     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }
+    //   ]
+    // };
+    window.__ZCHAT_API_BASE__ = window.__ZCHAT_API_BASE__ || "";
+    window.__ZCHAT_CLOUDINARY__ = Object.assign({
+      cloudName: "dwcy3l9gz",
+      uploadPreset: "zchat_unsigned",
+      folder: "z-chat"
+    }, window.__ZCHAT_CLOUDINARY__ || {});
+  </script>
+  <script>
+    (function () {
+      var isFileProtocol = location.protocol === "file:";
+
+      function onReady(callback) {
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", callback, { once: true });
+        } else {
+          callback();
+        }
+      }
+
+      function updateBootUi(message, progress, showError) {
+        var status = document.getElementById("boot-status");
+        var rotatingCopy = document.getElementById("boot-rotating-copy");
+        var detail = document.getElementById("boot-detail");
+        var progressBar = document.getElementById("boot-progress");
+        var progressPercent = document.getElementById("boot-percent");
+        var errorBanner = document.getElementById("error-banner");
+        var retryButton = document.getElementById("boot-retry-btn");
+        var refreshButton = document.getElementById("boot-refresh-btn");
+        var featureItems = Array.prototype.slice.call(document.querySelectorAll(".splash-feature-item"));
+        if (status) {
+          status.textContent = message;
+        }
+        if (rotatingCopy) {
+          rotatingCopy.textContent = showError ? "Connection issue detected" : "Initializing secure connection...";
+        }
+        if (detail) {
+          detail.textContent = showError ? "We’re fixing things. Please retry startup." : "";
+          detail.classList.toggle("hidden", !showError);
+        }
+        if (progressBar && typeof progress === "number") {
+          var safeProgress = Math.max(0, Math.min(progress, 100));
+          progressBar.style.width = safeProgress + "%";
+          if (progressPercent) {
+            progressPercent.textContent = Math.round(safeProgress) + "%";
+          }
+          if (featureItems.length) {
+            var activeCount = Math.max(1, Math.ceil((safeProgress / 100) * featureItems.length));
+            featureItems.forEach(function (item, index) {
+              item.classList.toggle("active", index < activeCount);
+            });
+          }
+        }
+        if (retryButton) {
+          retryButton.classList.toggle("hidden", !showError);
+          retryButton.onclick = function () { window.location.reload(); };
+        }
+        if (refreshButton) {
+          refreshButton.classList.toggle("hidden", !showError);
+          refreshButton.onclick = function () { window.location.reload(); };
+        }
+        if (errorBanner) {
+          errorBanner.textContent = showError ? message : "";
+          errorBanner.classList.toggle("hidden", !showError);
+        }
+      }
+
+      if (isFileProtocol) {
+        onReady(function () {
+          updateBootUi(
+            "Nexify Connect cannot start from file://. Open it through http://localhost:3000, VS Code Live Server, or another local HTTP server.",
+            100,
+            true
+          );
+        });
+        return;
+      }
+
+      var manifest = document.createElement("link");
+      manifest.rel = "manifest";
+      manifest.href = "./manifest.json?v=8";
+      manifest.onerror = function () {
+        console.warn("[Nexify Connect] manifest.json could not be loaded. Continuing without PWA metadata.");
+      };
+      document.head.appendChild(manifest);
+
+      function injectModuleScript() {
+        if (document.querySelector('script[data-nexify-main="true"]')) {
+          return;
+        }
+        var moduleScript = document.createElement("script");
+        moduleScript.type = "module";
+        moduleScript.src = "./script.js?v=19";
+        moduleScript.dataset.nexifyMain = "true";
+        moduleScript.onerror = function () {
+          updateBootUi(
+            "App modules could not be loaded. Refresh once, then check localhost/server hosting and browser cache.",
+            100,
+            true
+          );
+          console.error("[Nexify Connect] Failed to load ./script.js?v=19 or one of its imports.");
+        };
+        (document.body || document.head || document.documentElement).appendChild(moduleScript);
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", injectModuleScript, { once: true });
+      } else {
+        injectModuleScript();
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="ambient ambient-one" aria-hidden="true"></div>
+    <div class="ambient ambient-two" aria-hidden="true"></div>
+
+    <div class="status-banner offline-banner hidden" id="offline-banner">
+      You are offline. Messaging and calling will resume when the connection returns.
+    </div>
+    <div class="status-banner error-banner hidden" id="error-banner"></div>
+    <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+    <section class="splash-screen" id="splash-screen">
+      <div class="splash-scene" aria-hidden="true">
+        <span class="splash-particle splash-particle-one"></span>
+        <span class="splash-particle splash-particle-two"></span>
+        <span class="splash-particle splash-particle-three"></span>
+        <span class="splash-particle splash-particle-four"></span>
+      </div>
+      <div class="splash-card" id="splash-card">
+        <div class="splash-logo-stage" id="splash-logo-stage">
+          <span class="splash-orbit splash-orbit-one" aria-hidden="true"></span>
+          <span class="splash-orbit splash-orbit-two" aria-hidden="true"></span>
+          <span class="splash-orbit splash-orbit-three" aria-hidden="true"></span>
+          <span class="splash-logo-shadow" aria-hidden="true"></span>
+          <div class="brand-lockup splash-brand-lockup" aria-hidden="true">
+            <img class="brand-logo-image nexify-brand-image" src="./assets/nexify-connect-logo.png?v=6" alt="Nexify Connect logo">
+          </div>
+        </div>
+        <p class="kicker">Realtime Communication</p>
+        <h1 class="splash-title">Nexify Connect</h1>
+        <p class="splash-tagline">Connect Smarter</p>
+        <p class="splash-copy">
+          Connect Smarter with secure chat, realtime rooms, and polished WebRTC calling in one workspace.
+        </p>
+        <div class="progress-shell">
+          <div class="progress-track"><span id="boot-progress"></span></div>
+          <span class="progress-percent" id="boot-percent">0%</span>
+        </div>
+        <div class="splash-feature-row" id="splash-feature-row" aria-hidden="true">
+          <div class="splash-feature-item active">
+            <span class="splash-feature-icon">S</span>
+            <span>Secure</span>
+          </div>
+          <div class="splash-feature-item">
+            <span class="splash-feature-icon">R</span>
+            <span>Realtime</span>
+          </div>
+          <div class="splash-feature-item">
+            <span class="splash-feature-icon">C</span>
+            <span>Connected</span>
+          </div>
+          <div class="splash-feature-item">
+            <span class="splash-feature-icon">A</span>
+            <span>Anytime</span>
+          </div>
+        </div>
+        <p class="splash-status splash-status-primary" id="boot-status">Starting up...</p>
+        <p class="splash-status splash-status-rotating" id="boot-rotating-copy">Initializing secure connection...</p>
+        <p class="splash-status hidden" id="boot-detail"></p>
+        <div class="splash-actions">
+          <button class="button secondary hidden" id="boot-retry-btn" type="button">Retry startup</button>
+          <button class="button tertiary hidden" id="boot-open-login-btn" type="button">Open login anyway</button>
+          <button class="button tertiary hidden" id="boot-refresh-btn" type="button">Refresh</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="onboarding-screen" id="onboarding-screen" hidden>
+      <div class="onboarding-shell onboarding-showcase-shell">
+        <div class="onboarding-head">
+          <div class="onboarding-head-spacer" aria-hidden="true"></div>
+          <button class="button secondary small" id="onboarding-skip-btn" type="button">Skip</button>
+        </div>
+
+        <div class="onboarding-stage" id="onboarding-stage">
+          <article class="onboarding-slide active onboarding-reference-slide" data-onboarding-slide="0">
+            <div class="onboarding-showcase-layout">
+              <section class="onboarding-reference-board onboarding-reference-desktop" aria-label="Desktop experience">
+                <div class="onboarding-showcase-eyebrow">
+                  <span class="onboarding-showcase-icon" aria-hidden="true">⌂</span>
+                  <span>DESKTOP</span>
+                </div>
+                <div class="onboarding-desktop-top">
+                  <div class="onboarding-showcase-copy">
+                    <h2 class="onboarding-showcase-title">
+                      <span>Powerful features.</span>
+                      <span>All connected.</span>
+                    </h2>
+                    <p class="onboarding-showcase-body">Nexify Connect brings your chats, calls, rooms, and AI tools together in one powerful, fast and beautiful experience.</p>
+                  </div>
+                  <div class="onboarding-desktop-visual" aria-hidden="true">
+                    <span class="onboarding-orbit-ring onboarding-orbit-ring-one"></span>
+                    <span class="onboarding-orbit-ring onboarding-orbit-ring-two"></span>
+                    <span class="onboarding-orbit-ring onboarding-orbit-ring-three"></span>
+                    <div class="onboarding-desktop-logo-stage">
+                      <img class="onboarding-desktop-mark" src="./assets/nexify-connect-mark.svg" alt="Nexify Connect mark">
+                    </div>
+                  </div>
+                </div>
+                <div class="onboarding-desktop-card-grid">
+                  <article class="onboarding-feature-card">
+                    <span class="onboarding-feature-icon" aria-hidden="true">💬</span>
+                    <div>
+                      <strong>Real-time Messaging</strong>
+                      <p>Lightning-fast messaging with typing indicators, reactions, and more.</p>
+                    </div>
+                    <span class="onboarding-feature-chevron" aria-hidden="true">›</span>
+                  </article>
+                  <article class="onboarding-feature-card">
+                    <span class="onboarding-feature-icon" aria-hidden="true">📞</span>
+                    <div>
+                      <strong>Voice &amp; Video Calls</strong>
+                      <p>Crystal-clear voice and HD video calls anywhere in the world.</p>
+                    </div>
+                    <span class="onboarding-feature-chevron" aria-hidden="true">›</span>
+                  </article>
+                  <article class="onboarding-feature-card">
+                    <span class="onboarding-feature-icon" aria-hidden="true">👥</span>
+                    <div>
+                      <strong>Rooms &amp; Community</strong>
+                      <p>Create rooms, build communities, and vibe together in real time.</p>
+                    </div>
+                    <span class="onboarding-feature-chevron" aria-hidden="true">›</span>
+                  </article>
+                  <article class="onboarding-feature-card">
+                    <span class="onboarding-feature-icon" aria-hidden="true">✦</span>
+                    <div>
+                      <strong>AI Tools &amp; More</strong>
+                      <p>Smart AI tools to boost productivity, creativity, and daily life.</p>
+                    </div>
+                    <span class="onboarding-feature-chevron" aria-hidden="true">›</span>
+                  </article>
+                  <article class="onboarding-feature-card">
+                    <span class="onboarding-feature-icon" aria-hidden="true">🛡</span>
+                    <div>
+                      <strong>Secure &amp; Private</strong>
+                      <p>End-to-end encryption and advanced security to keep you safe.</p>
+                    </div>
+                    <span class="onboarding-feature-chevron" aria-hidden="true">›</span>
+                  </article>
+                  <article class="onboarding-feature-card">
+                    <span class="onboarding-feature-icon" aria-hidden="true">☁</span>
+                    <div>
+                      <strong>Cloud Sync</strong>
+                      <p>Your data, chats, and settings synced across all your devices.</p>
+                    </div>
+                    <span class="onboarding-feature-chevron" aria-hidden="true">›</span>
+                  </article>
+                </div>
+                <div class="onboarding-availability-card">
+                  <div>
+                    <strong>Stay connected everywhere</strong>
+                    <p>Available on all your devices. Seamless. Fast. Beautiful.</p>
+                  </div>
+                  <div class="onboarding-availability-icons" aria-hidden="true">
+                    <span>Android</span>
+                    <span>iOS</span>
+                    <span>Win</span>
+                    <span>Web</span>
+                  </div>
+                </div>
+              </section>
+
+              <section class="onboarding-reference-board onboarding-reference-mobile" aria-label="Mobile experience">
+                <div class="onboarding-showcase-eyebrow">
+                  <span class="onboarding-showcase-icon" aria-hidden="true">◫</span>
+                  <span>MOBILE</span>
+                </div>
+                <div class="onboarding-mobile-copy">
+                  <h2 class="onboarding-showcase-title">
+                    <span>Powerful features.</span>
+                    <span>All connected.</span>
+                  </h2>
+                  <p class="onboarding-showcase-body">Nexify Connect brings your chats, calls, rooms, and AI tools together in one powerful, fast and beautiful experience.</p>
+                </div>
+                <div class="onboarding-mobile-feature-list">
+                  <article class="onboarding-mobile-feature-row">
+                    <span class="onboarding-mobile-feature-icon" aria-hidden="true">⚡</span>
+                    <div>
+                      <strong>Lightning Fast</strong>
+                      <p>Blazing fast performance for a smooth experience.</p>
+                    </div>
+                  </article>
+                  <article class="onboarding-mobile-feature-row">
+                    <span class="onboarding-mobile-feature-icon" aria-hidden="true">↻</span>
+                    <div>
+                      <strong>Always in Sync</strong>
+                      <p>Everything synced across your devices instantly.</p>
+                    </div>
+                  </article>
+                  <article class="onboarding-mobile-feature-row">
+                    <span class="onboarding-mobile-feature-icon" aria-hidden="true">✦</span>
+                    <div>
+                      <strong>Smart &amp; Intuitive</strong>
+                      <p>Designed to be simple, powerful, and intuitive.</p>
+                    </div>
+                  </article>
+                  <article class="onboarding-mobile-feature-row">
+                    <span class="onboarding-mobile-feature-icon" aria-hidden="true">🛡</span>
+                    <div>
+                      <strong>Built to Protect</strong>
+                      <p>Your privacy is our top priority.</p>
+                    </div>
+                  </article>
+                </div>
+                <div class="onboarding-phone-frame" aria-hidden="true">
+                  <div class="onboarding-phone-topbar">
+                    <span>9:41</span>
+                    <span>●●●</span>
+                  </div>
+                  <img class="onboarding-phone-logo" src="./assets/nexify-connect-logo.png?v=6" alt="Nexify Connect logo">
+                  <div class="onboarding-phone-mark-wrap">
+                    <img class="onboarding-phone-mark" src="./assets/nexify-connect-mark.svg" alt="Nexify Connect mark">
+                    <span>CONNECT SMARTER</span>
+                  </div>
+                  <div class="onboarding-phone-stack">
+                    <div class="onboarding-phone-item">
+                      <span>💬</span>
+                      <div>
+                        <strong>Messaging</strong>
+                        <p>Real-time chat with reactions, typing indicators &amp; more.</p>
+                      </div>
+                      <b>›</b>
+                    </div>
+                    <div class="onboarding-phone-item">
+                      <span>📞</span>
+                      <div>
+                        <strong>Voice &amp; Video Calls</strong>
+                        <p>HD quality voice &amp; video calls worldwide.</p>
+                      </div>
+                      <b>›</b>
+                    </div>
+                    <div class="onboarding-phone-item">
+                      <span>👥</span>
+                      <div>
+                        <strong>Rooms &amp; Community</strong>
+                        <p>Create rooms, build communities, vibe together.</p>
+                      </div>
+                      <b>›</b>
+                    </div>
+                    <div class="onboarding-phone-item">
+                      <span>✦</span>
+                      <div>
+                        <strong>AI Tools &amp; More</strong>
+                        <p>Smart tools to boost productivity &amp; creativity.</p>
+                      </div>
+                      <b>›</b>
+                    </div>
+                    <div class="onboarding-phone-item">
+                      <span>🛡</span>
+                      <div>
+                        <strong>Secure &amp; Private</strong>
+                        <p>End-to-end encryption and advanced protection.</p>
+                      </div>
+                      <b>›</b>
+                    </div>
+                    <div class="onboarding-phone-item">
+                      <span>☁</span>
+                      <div>
+                        <strong>Cloud Sync</strong>
+                        <p>Sync your data across all your devices.</p>
+                      </div>
+                      <b>›</b>
+                    </div>
+                  </div>
+                  <div class="onboarding-phone-nav">
+                    <span class="active">Home</span>
+                    <span>Chats</span>
+                    <span>Rooms</span>
+                    <span>Calls</span>
+                    <span>Profile</span>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </article>
+        </div>
+
+        <div class="onboarding-footer">
+          <div class="onboarding-capability-row">
+            <span class="onboarding-capability-chip">ANDROID READY</span>
+            <span class="onboarding-capability-chip">AMOLED FIRST</span>
+            <span class="onboarding-capability-chip">SECURE BY DEFAULT</span>
+          </div>
+          <div class="onboarding-controls">
+            <div class="onboarding-dots" id="onboarding-dots" aria-label="Onboarding progress">
+              <span class="onboarding-dot active" data-onboarding-dot="0"></span>
+            </div>
+            <button class="button primary" id="onboarding-next-btn" type="button">Get Started</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="auth-screen" id="auth-screen" hidden>
+      <div class="mobile-auth" id="mobile-auth">
+        <div class="mobile-auth-shell">
+          <div class="mobile-auth-logo-frame" aria-hidden="true">
+            <div class="mobile-auth-logo-glow"></div>
+            <img class="mobile-auth-logo" src="./assets/nexify-connect-logo.png?v=6" alt="Nexify Connect logo">
+          </div>
+
+          <div class="mobile-auth-copy">
+            <h2 class="mobile-auth-title">
+              <span>Your</span>
+              <span>world.</span>
+              <span class="mobile-auth-title-blue">All</span>
+              <span class="mobile-auth-title-gradient">connected.</span>
+            </h2>
+            <p class="mobile-auth-subtitle">
+              Nexify Connect brings your chats, calls, rooms, and AI tools together in one powerful, fast and beautiful experience.
+            </p>
+          </div>
+
+          <div class="mobile-auth-status-pill">
+            <span class="mobile-auth-status-dots" aria-hidden="true"><i></i><i></i></span>
+            <span>ANDROID READY</span>
+            <em aria-hidden="true">•</em>
+            <strong>AMOLED FIRST</strong>
+          </div>
+
+          <div class="mobile-auth-feature-stack">
+            <article class="mobile-auth-feature-card">
+              <span class="mobile-auth-feature-icon" aria-hidden="true">⚡</span>
+              <div class="mobile-auth-feature-copy">
+                <strong>Instant</strong>
+                <span>Chat sync</span>
+              </div>
+              <span class="mobile-auth-feature-chevron" aria-hidden="true">›</span>
+            </article>
+            <article class="mobile-auth-feature-card">
+              <span class="mobile-auth-feature-icon" aria-hidden="true">▣</span>
+              <div class="mobile-auth-feature-copy">
+                <strong>Mobile</strong>
+                <span>First layout</span>
+              </div>
+              <span class="mobile-auth-feature-chevron" aria-hidden="true">›</span>
+            </article>
+            <article class="mobile-auth-feature-card">
+              <span class="mobile-auth-feature-icon" aria-hidden="true">🛡</span>
+              <div class="mobile-auth-feature-copy">
+                <strong>Secure</strong>
+                <span>Firebase auth</span>
+              </div>
+              <span class="mobile-auth-feature-chevron" aria-hidden="true">›</span>
+            </article>
+          </div>
+
+          <div class="mobile-auth-landing-card" id="mobile-auth-landing-panel">
+            <div class="mobile-auth-landing-head">
+              <h3>Login to continue</h3>
+              <p>Welcome back! Please login to your account.</p>
+            </div>
+            <div class="mobile-auth-landing-actions">
+              <button class="button primary mobile-auth-primary-btn" id="mobile-landing-email-cta" type="button">
+                <span class="mobile-auth-btn-icon" aria-hidden="true">✉</span>
+                <span>Continue with Email</span>
+              </button>
+              <button class="button google mobile-auth-google-btn" id="mobile-landing-google-cta" type="button">
+                <span class="google-mark" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" role="img" focusable="false" aria-hidden="true">
+                    <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.2-.9 2.3-1.9 3.1l3.1 2.4c1.8-1.7 2.8-4.1 2.8-6.9 0-.7-.1-1.4-.2-2H12Z"/>
+                    <path fill="#34A853" d="M12 21c2.5 0 4.6-.8 6.1-2.3l-3.1-2.4c-.9.6-1.9 1-3 1-2.3 0-4.2-1.5-4.9-3.6l-3.2 2.5C5.4 19.1 8.4 21 12 21Z"/>
+                    <path fill="#FBBC05" d="M7.1 13.7c-.2-.6-.4-1.2-.4-1.9s.1-1.3.4-1.9L3.9 7.4C3.3 8.7 3 10 3 11.8s.3 3.1.9 4.4l3.2-2.5Z"/>
+                    <path fill="#4285F4" d="M12 6.3c1.4 0 2.6.5 3.6 1.4l2.7-2.7C16.6 3.4 14.5 2.5 12 2.5 8.4 2.5 5.4 4.5 3.9 7.4l3.2 2.5c.7-2.1 2.6-3.6 4.9-3.6Z"/>
+                  </svg>
+                </span>
+                <span>Continue with Google</span>
+              </button>
+              <div class="auth-divider mobile-auth-divider"><span>OR</span></div>
+              <button class="button secondary mobile-auth-outline-btn" id="mobile-landing-login-cta" type="button">
+                <span class="mobile-auth-btn-icon" aria-hidden="true">◌</span>
+                <span>Login with Email</span>
+              </button>
+              <p class="mobile-auth-signup-copy">Don’t have an account? <button class="inline-link" id="mobile-landing-signup-link" type="button">Sign up</button></p>
+              <p class="mobile-auth-legal-copy">By continuing, you agree to our <button class="inline-link" id="mobile-landing-terms-btn" type="button">Terms</button> &amp; <button class="inline-link" id="mobile-landing-privacy-btn" type="button">Privacy Policy</button>.</p>
+            </div>
+          </div>
+
+          <form class="mobile-auth-form-panel hidden-auth" id="mobile-signin-form-panel">
+            <div class="mobile-auth-form-head">
+              <button class="mobile-auth-back-btn" id="mobile-signin-back-btn" type="button">← Back</button>
+              <h3>Sign in with Email</h3>
+              <p>Use your Nexify account to continue.</p>
+            </div>
+            <label class="field">
+              <span>Email</span>
+              <div class="field-inline auth-field-inline auth-icon-field">
+                <span class="field-icon" aria-hidden="true">✉</span>
+                <input id="mobile-signin-email" type="email" autocomplete="email" placeholder="you@example.com">
+              </div>
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <div class="field-inline auth-field-inline auth-icon-field">
+                <span class="field-icon" aria-hidden="true">⌘</span>
+                <input id="mobile-signin-password" type="password" autocomplete="current-password" placeholder="Enter password">
+                <button class="field-toggle" id="mobile-toggle-signin-password-btn" type="button" aria-label="Show or hide password">Show</button>
+              </div>
+            </label>
+            <button class="inline-link mobile-auth-inline-link" id="mobile-forgot-password-btn" type="button">Forgot password?</button>
+            <button class="button primary mobile-auth-primary-btn" id="mobile-signin-submit-btn" type="submit">
+              <span class="mobile-auth-btn-icon" aria-hidden="true">✉</span>
+              <span>Continue with Email</span>
+            </button>
+            <button class="button google mobile-auth-google-btn" id="mobile-signin-google-btn" type="button">
+              <span class="google-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" role="img" focusable="false" aria-hidden="true">
+                  <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.2-.9 2.3-1.9 3.1l3.1 2.4c1.8-1.7 2.8-4.1 2.8-6.9 0-.7-.1-1.4-.2-2H12Z"/>
+                  <path fill="#34A853" d="M12 21c2.5 0 4.6-.8 6.1-2.3l-3.1-2.4c-.9.6-1.9 1-3 1-2.3 0-4.2-1.5-4.9-3.6l-3.2 2.5C5.4 19.1 8.4 21 12 21Z"/>
+                  <path fill="#FBBC05" d="M7.1 13.7c-.2-.6-.4-1.2-.4-1.9s.1-1.3.4-1.9L3.9 7.4C3.3 8.7 3 10 3 11.8s.3 3.1.9 4.4l3.2-2.5Z"/>
+                  <path fill="#4285F4" d="M12 6.3c1.4 0 2.6.5 3.6 1.4l2.7-2.7C16.6 3.4 14.5 2.5 12 2.5 8.4 2.5 5.4 4.5 3.9 7.4l3.2 2.5c.7-2.1 2.6-3.6 4.9-3.6Z"/>
+                </svg>
+              </span>
+              <span>Continue with Google</span>
+            </button>
+            <p class="mobile-auth-switch-copy">Need an account? <button class="inline-link" id="mobile-signin-switch-signup-btn" type="button">Create one</button></p>
+            <p class="auth-feedback mobile-auth-feedback" id="mobile-auth-feedback"></p>
+          </form>
+
+          <form class="mobile-auth-form-panel hidden-auth" id="mobile-signup-form-panel">
+            <div class="mobile-auth-form-head">
+              <button class="mobile-auth-back-btn" id="mobile-signup-back-btn" type="button">← Back</button>
+              <h3>Create account</h3>
+              <p>Build your profile once, then move into rooms, calls, and chat.</p>
+            </div>
+            <label class="field">
+              <span>Full name</span>
+              <input id="mobile-signup-display-name" type="text" maxlength="50" placeholder="Rahul Sharma">
+            </label>
+            <label class="field">
+              <span>Username</span>
+              <input id="mobile-signup-username" type="text" maxlength="20" placeholder="rahul_sharma">
+            </label>
+            <label class="field">
+              <span>Email</span>
+              <input id="mobile-signup-email" type="email" autocomplete="email" placeholder="you@example.com">
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <div class="field-inline auth-field-inline auth-icon-field">
+                <span class="field-icon" aria-hidden="true">⌘</span>
+                <input id="mobile-signup-password" type="password" autocomplete="new-password" placeholder="Minimum 8 characters">
+                <button class="field-toggle" id="mobile-toggle-signup-password-btn" type="button" aria-label="Show or hide password">Show</button>
+              </div>
+            </label>
+            <label class="field">
+              <span>Confirm password</span>
+              <div class="field-inline auth-field-inline auth-icon-field">
+                <span class="field-icon" aria-hidden="true">⌘</span>
+                <input id="mobile-signup-confirm-password" type="password" autocomplete="new-password" placeholder="Re-enter password">
+                <button class="field-toggle" id="mobile-toggle-signup-confirm-password-btn" type="button" aria-label="Show or hide password confirmation">Show</button>
+              </div>
+            </label>
+            <label class="check-row mobile-auth-consent">
+              <input id="mobile-legal-consent" type="checkbox">
+              <span>
+                I agree to the
+                <button class="inline-link" id="mobile-signup-terms-btn" type="button">Terms</button>
+                and
+                <button class="inline-link" id="mobile-signup-privacy-btn" type="button">Privacy Policy</button>.
+              </span>
+            </label>
+            <button class="button primary mobile-auth-primary-btn" id="mobile-signup-submit-btn" type="submit">
+              <span>Create Account</span>
+            </button>
+            <button class="button google mobile-auth-google-btn" id="mobile-signup-google-btn" type="button">
+              <span class="google-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" role="img" focusable="false" aria-hidden="true">
+                  <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.2-.9 2.3-1.9 3.1l3.1 2.4c1.8-1.7 2.8-4.1 2.8-6.9 0-.7-.1-1.4-.2-2H12Z"/>
+                  <path fill="#34A853" d="M12 21c2.5 0 4.6-.8 6.1-2.3l-3.1-2.4c-.9.6-1.9 1-3 1-2.3 0-4.2-1.5-4.9-3.6l-3.2 2.5C5.4 19.1 8.4 21 12 21Z"/>
+                  <path fill="#FBBC05" d="M7.1 13.7c-.2-.6-.4-1.2-.4-1.9s.1-1.3.4-1.9L3.9 7.4C3.3 8.7 3 10 3 11.8s.3 3.1.9 4.4l3.2-2.5Z"/>
+                  <path fill="#4285F4" d="M12 6.3c1.4 0 2.6.5 3.6 1.4l2.7-2.7C16.6 3.4 14.5 2.5 12 2.5 8.4 2.5 5.4 4.5 3.9 7.4l3.2 2.5c.7-2.1 2.6-3.6 4.9-3.6Z"/>
+                </svg>
+              </span>
+              <span>Continue with Google</span>
+            </button>
+            <p class="mobile-auth-switch-copy">Already have an account? <button class="inline-link" id="mobile-signup-switch-signin-btn" type="button">Sign in</button></p>
+            <p class="auth-feedback mobile-auth-feedback" id="mobile-signup-feedback"></p>
+          </form>
+        </div>
+      </div>
+
+      <div class="desktop-auth">
+      <div class="auth-shell desktop-auth-shell">
+        <div class="desktop-auth-hero">
+          <div class="desktop-auth-badge-row">
+            <span class="desktop-auth-badge">
+              <span class="desktop-auth-badge-dots" aria-hidden="true"><i></i><i></i></span>
+              <span>ANDROID READY</span>
+              <em aria-hidden="true">•</em>
+              <strong>AMOLED FIRST</strong>
+            </span>
+          </div>
+
+          <div class="desktop-auth-hero-main">
+            <div class="desktop-auth-copy">
+              <h2 class="desktop-auth-title">Your world.<br><span>All connected.</span></h2>
+              <p class="desktop-auth-subtitle">
+                Nexify Connect brings your chats, calls, rooms, and AI tools together in one powerful, fast and beautiful experience.
+              </p>
+
+              <ul class="desktop-auth-feature-list">
+                <li>
+                  <span class="desktop-auth-feature-icon" aria-hidden="true">💬</span>
+                  <div><strong>Real-time messaging</strong><span>Fast, reliable, and secure</span></div>
+                </li>
+                <li>
+                  <span class="desktop-auth-feature-icon" aria-hidden="true">📞</span>
+                  <div><strong>Voice &amp; Video calls</strong><span>Crystal clear, anywhere</span></div>
+                </li>
+                <li>
+                  <span class="desktop-auth-feature-icon" aria-hidden="true">👥</span>
+                  <div><strong>Rooms &amp; Community</strong><span>Study, play, and vibe together</span></div>
+                </li>
+                <li>
+                  <span class="desktop-auth-feature-icon" aria-hidden="true">✦</span>
+                  <div><strong>AI Tools &amp; More</strong><span>Smart tools for daily life</span></div>
+                </li>
+              </ul>
+            </div>
+
+            <div class="desktop-auth-visual" aria-hidden="true">
+              <span class="desktop-auth-visual-ring desktop-auth-visual-ring-one"></span>
+              <span class="desktop-auth-visual-ring desktop-auth-visual-ring-two"></span>
+              <span class="desktop-auth-visual-ring desktop-auth-visual-ring-three"></span>
+              <div class="desktop-auth-logo-stage">
+                <img class="desktop-auth-logo-mark" src="./assets/nexify-connect-logo.png?v=6" alt="Nexify Connect logo">
+              </div>
+            </div>
+          </div>
+
+          <article class="desktop-auth-room-card">
+            <div class="desktop-auth-room-head">
+              <div class="desktop-auth-room-icon" aria-hidden="true">Z</div>
+              <div>
+                <strong>Z Squad Room is active</strong>
+                <span>Study room is open. Joining after dinner?</span>
+                <p>I'm in. Drop the notes and the vibe pack.</p>
+              </div>
+              <span class="desktop-auth-room-live" aria-hidden="true">●</span>
+            </div>
+            <div class="desktop-auth-room-stats">
+              <span><strong>47</strong> Unread-safe sync</span>
+              <span><strong>4K</strong> Moments shared</span>
+            </div>
+          </article>
+
+          <div class="desktop-auth-mini-grid">
+            <article class="desktop-auth-mini-card">
+              <span class="desktop-auth-mini-icon" aria-hidden="true">⚡</span>
+              <div><strong>Instant</strong><span>Chat sync</span></div>
+            </article>
+            <article class="desktop-auth-mini-card">
+              <span class="desktop-auth-mini-icon" aria-hidden="true">▣</span>
+              <div><strong>Mobile</strong><span>First layout</span></div>
+            </article>
+            <article class="desktop-auth-mini-card">
+              <span class="desktop-auth-mini-icon" aria-hidden="true">🛡</span>
+              <div><strong>Secure</strong><span>Firebase auth</span></div>
+            </article>
+          </div>
+        </div>
+
+        <div class="auth-panel desktop-auth-panel">
+          <div class="auth-panel-topbar">
+            <button class="auth-theme-chip" id="auth-theme-chip" type="button" aria-label="Switch theme preview">
+              <span aria-hidden="true">☾</span>
+              <span>Dark</span>
+              <span aria-hidden="true">⌄</span>
+            </button>
+          </div>
+          <div class="auth-panel-head">
+            <div>
+              <p class="kicker">Welcome back</p>
+              <h3 id="auth-panel-title">Sign in to <span class="auth-gradient-text">Nexify Connect</span></h3>
+              <p class="auth-panel-copy" id="auth-panel-copy">Jump back into your chats, calls, and world.</p>
+            </div>
+          </div>
+          <div class="auth-tabs">
+            <button class="auth-tab active" id="show-signin-btn" type="button"><span class="auth-tab-icon" aria-hidden="true">⌁</span><span>Sign In</span></button>
+            <button class="auth-tab" id="show-signup-btn" type="button"><span class="auth-tab-icon" aria-hidden="true">⊕</span><span>Create Account</span></button>
+          </div>
+
+          <form class="auth-form" id="signin-form">
+            <label class="field">
+              <span>Email</span>
+              <div class="field-inline auth-field-inline auth-icon-field">
+                <span class="field-icon" aria-hidden="true">✉</span>
+                <input id="signin-email" type="email" autocomplete="email" required placeholder="you@example.com">
+              </div>
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <div class="field-inline auth-field-inline auth-icon-field">
+                <span class="field-icon" aria-hidden="true">⌘</span>
+                <input id="signin-password" type="password" autocomplete="current-password" required placeholder="Enter password">
+                <button class="field-toggle" id="toggle-signin-password-btn" type="button" aria-label="Show or hide password">Show</button>
+              </div>
+            </label>
+            <div class="auth-row auth-row-between">
+              <label class="checkbox-row remember-row">
+                <input id="remember-me-checkbox" type="checkbox" checked>
+                <span>Keep me signed in on this device</span>
+              </label>
+              <button class="inline-link auth-inline-link" id="forgot-password-btn" type="button">Forgot password?</button>
+            </div>
+            <div class="auth-actions auth-actions-stack">
+              <button class="button primary auth-submit-btn" id="signin-submit-btn" type="submit">
+                <span>Login</span>
+                <span class="auth-submit-arrow" aria-hidden="true">→</span>
+              </button>
+            </div>
+            <div class="auth-divider"><span>OR</span></div>
+            <button class="button google" id="google-signin-btn" type="button">
+              <span class="google-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" role="img" focusable="false" aria-hidden="true">
+                  <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.2-.9 2.3-1.9 3.1l3.1 2.4c1.8-1.7 2.8-4.1 2.8-6.9 0-.7-.1-1.4-.2-2H12Z"/>
+                  <path fill="#34A853" d="M12 21c2.5 0 4.6-.8 6.1-2.3l-3.1-2.4c-.9.6-1.9 1-3 1-2.3 0-4.2-1.5-4.9-3.6l-3.2 2.5C5.4 19.1 8.4 21 12 21Z"/>
+                  <path fill="#FBBC05" d="M7.1 13.7c-.2-.6-.4-1.2-.4-1.9s.1-1.3.4-1.9L3.9 7.4C3.3 8.7 3 10 3 11.8s.3 3.1.9 4.4l3.2-2.5Z"/>
+                  <path fill="#4285F4" d="M12 6.3c1.4 0 2.6.5 3.6 1.4l2.7-2.7C16.6 3.4 14.5 2.5 12 2.5 8.4 2.5 5.4 4.5 3.9 7.4l3.2 2.5c.7-2.1 2.6-3.6 4.9-3.6Z"/>
+                </svg>
+              </span>
+              <span>Continue with Google</span>
+            </button>
+            <div class="auth-trust-note">
+              <div class="auth-trust-icon" aria-hidden="true">🛡</div>
+              <div>
+                <strong>No silent account creation.</strong>
+                <span>Your profile is created only after a valid sign up or Google sign-in.</span>
+              </div>
+            </div>
+          </form>
+
+          <form class="auth-form hidden-auth" id="signup-form">
+            <label class="field">
+              <span>Full name</span>
+              <input id="signup-display-name" type="text" maxlength="50" required placeholder="Rahul Sharma">
+            </label>
+            <label class="field">
+              <span>Username</span>
+              <input id="signup-username" type="text" maxlength="20" required placeholder="rahul_sharma">
+              <small id="username-feedback">3-20 characters, letters, numbers, underscore.</small>
+            </label>
+            <label class="field">
+              <span>Email</span>
+              <input id="signup-email" type="email" autocomplete="email" required placeholder="you@example.com">
+            </label>
+            <label class="field auth-optional-signup">
+              <span>Phone number</span>
+              <input id="signup-phone" type="tel" inputmode="tel" maxlength="15" placeholder="+91 9876543210">
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <div class="field-inline auth-field-inline auth-icon-field">
+                <span class="field-icon" aria-hidden="true">⌘</span>
+                <input id="signup-password" type="password" autocomplete="new-password" required minlength="8" placeholder="Minimum 8 characters">
+                <button class="field-toggle" id="toggle-signup-password-btn" type="button" aria-label="Show or hide password">Show</button>
+              </div>
+              <div class="password-strength" aria-hidden="true">
+                <div class="password-strength-bar"><span id="signup-password-strength-bar"></span></div>
+                <div class="password-strength-copy">
+                  <strong id="signup-password-strength-label">Password strength</strong>
+                  <span id="signup-password-strength-hint">Use 8+ characters with uppercase, number, and symbol.</span>
+                </div>
+              </div>
+            </label>
+            <label class="field">
+              <span>Confirm password</span>
+              <div class="field-inline auth-field-inline auth-icon-field">
+                <span class="field-icon" aria-hidden="true">⌘</span>
+                <input id="signup-confirm-password" type="password" autocomplete="new-password" required minlength="8" placeholder="Re-enter password">
+                <button class="field-toggle" id="toggle-signup-confirm-password-btn" type="button" aria-label="Show or hide password confirmation">Show</button>
+              </div>
+              <small id="signup-confirm-feedback">Re-enter your password to confirm it.</small>
+            </label>
+            <label class="field auth-optional-signup">
+              <span>Bio</span>
+              <textarea id="signup-bio" rows="3" maxlength="139" placeholder="Say something about yourself"></textarea>
+            </label>
+            <div class="field auth-optional-signup">
+              <span>Profile photo</span>
+              <div class="inline-row">
+                <div class="avatar" id="signup-photo-preview">N</div>
+                <button class="button secondary small" id="select-signup-photo-btn" type="button">Choose Photo</button>
+                <input id="signup-photo-input" type="file" accept="image/*" hidden>
+              </div>
+            </div>
+            <label class="check-row">
+              <input id="legal-consent" type="checkbox" required>
+              <span>
+                I agree to the
+                <button class="inline-link" id="open-terms-link" type="button">Terms</button>
+                and
+                <button class="inline-link" id="open-privacy-link" type="button">Privacy Policy</button>.
+              </span>
+            </label>
+            <div class="auth-actions auth-actions-stack">
+              <button class="button primary auth-submit-btn" id="signup-submit-btn" type="submit">Create Account</button>
+            </div>
+            <div class="auth-divider"><span>OR</span></div>
+            <button class="button google" id="google-signup-btn" type="button">
+              <span class="google-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" role="img" focusable="false" aria-hidden="true">
+                  <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.2-.9 2.3-1.9 3.1l3.1 2.4c1.8-1.7 2.8-4.1 2.8-6.9 0-.7-.1-1.4-.2-2H12Z"/>
+                  <path fill="#34A853" d="M12 21c2.5 0 4.6-.8 6.1-2.3l-3.1-2.4c-.9.6-1.9 1-3 1-2.3 0-4.2-1.5-4.9-3.6l-3.2 2.5C5.4 19.1 8.4 21 12 21Z"/>
+                  <path fill="#FBBC05" d="M7.1 13.7c-.2-.6-.4-1.2-.4-1.9s.1-1.3.4-1.9L3.9 7.4C3.3 8.7 3 10 3 11.8s.3 3.1.9 4.4l3.2-2.5Z"/>
+                  <path fill="#4285F4" d="M12 6.3c1.4 0 2.6.5 3.6 1.4l2.7-2.7C16.6 3.4 14.5 2.5 12 2.5 8.4 2.5 5.4 4.5 3.9 7.4l3.2 2.5c.7-2.1 2.6-3.6 4.9-3.6Z"/>
+                </svg>
+              </span>
+              <span>Sign up with Google</span>
+            </button>
+            <div class="auth-trust-note">
+              <div class="auth-trust-icon" aria-hidden="true">🛡</div>
+              <div>
+                <strong>Protected by your consent.</strong>
+                <span>We only create your account after valid signup or Google confirmation.</span>
+              </div>
+            </div>
+          </form>
+
+          <p class="auth-feedback" id="auth-feedback"></p>
+        </div>
+
+        <div class="auth-shell-footer">
+          <span>© 2025 Nexify Connect. All rights reserved.</span>
+          <div class="auth-footer-links">
+            <button class="inline-link" id="auth-footer-terms-btn" type="button">Terms</button>
+            <button class="inline-link" id="auth-footer-privacy-btn" type="button">Privacy</button>
+            <button class="inline-link" id="auth-footer-support-btn" type="button">Support</button>
+          </div>
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <section class="app-view" id="app-view" hidden>
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-layout">
+          <div class="nav-rail">
+            <div class="nav-rail-top">
+              <div class="nav-rail-brand-wrap">
+                <div class="nav-rail-brand">
+                  <img class="nav-rail-logo nexify-brand-image" src="./assets/nexify-connect-logo.png?v=6" alt="Nexify Connect logo">
+                  <div class="nav-rail-wordmark" aria-hidden="true">
+                    <strong>Nexify</strong>
+                    <span>Connect</span>
+                  </div>
+                </div>
+                <button class="nav-rail-toggle-btn desktop-only" id="nav-rail-toggle-btn" type="button" aria-label="Collapse sidebar">⟨</button>
+              </div>
+            </div>
+
+            <nav class="nav-rail-menu" aria-label="Primary navigation">
+              <button class="nav-rail-item active" id="rail-home-btn" type="button" data-rail-target="home">
+                <span class="nav-rail-icon" aria-hidden="true">⌂</span>
+                <span>Home</span>
+              </button>
+              <button class="nav-rail-item" id="rail-messages-btn" type="button" data-rail-target="chats" data-rail-badge-target="messages">
+                <span class="nav-rail-icon" aria-hidden="true">◔</span>
+                <span>Messages</span>
+                <span class="nav-rail-badge hidden" id="rail-messages-badge">0</span>
+              </button>
+              <button class="nav-rail-item" id="rail-calls-btn" type="button" data-rail-target="calls" data-rail-call-shortcut="true">
+                <span class="nav-rail-icon" aria-hidden="true">◡</span>
+                <span>Calls</span>
+              </button>
+              <button class="nav-rail-item" type="button" data-rail-target="rooms">
+                <span class="nav-rail-icon" aria-hidden="true">#</span>
+                <span>Rooms</span>
+              </button>
+              <button class="nav-rail-item" type="button" data-rail-target="games">
+                <span class="nav-rail-icon" aria-hidden="true">GM</span>
+                <span>Focus Pods</span>
+              </button>
+              <button class="nav-rail-item" type="button" data-rail-target="ai">
+                <span class="nav-rail-icon" aria-hidden="true">AI</span>
+                <span>Nexify Fit</span>
+              </button>
+              <button class="nav-rail-item" type="button" data-rail-target="premium">
+                <span class="nav-rail-icon" aria-hidden="true">♛</span>
+                <span>Nexify Edge</span>
+              </button>
+              <button class="nav-rail-item" id="rail-profile-btn" type="button" data-rail-target="settings">
+                <span class="nav-rail-icon" aria-hidden="true">◍</span>
+                <span>Profile</span>
+              </button>
+              <button class="nav-rail-item" type="button" data-rail-target="settings">
+                <span class="nav-rail-icon" aria-hidden="true">⚙</span>
+                <span>Settings</span>
+              </button>
+            </nav>
+
+            <div class="nav-rail-foot">
+              <article class="sidebar-premium-card desktop-only">
+                <p class="sidebar-card-kicker">Nexify Premium</p>
+                <strong>Upgrade your workspace</strong>
+                <span>Unlock richer calls, more room capacity, and deeper productivity tools.</span>
+                <button class="button primary full" id="sidebar-upgrade-btn" type="button">Upgrade Now</button>
+              </article>
+              <article class="sidebar-theme-card desktop-only">
+                <div class="sidebar-theme-head">
+                  <strong>Theme</strong>
+                  <span>Switch instantly</span>
+                </div>
+                <div class="sidebar-theme-options" aria-label="Desktop theme selector">
+                  <button class="sidebar-theme-chip active" type="button" data-theme-choice="amoled">AMOLED</button>
+                  <button class="sidebar-theme-chip" type="button" data-theme-choice="cyber">Cyber</button>
+                  <button class="sidebar-theme-chip" type="button" data-theme-choice="matrix">Matrix</button>
+                  <button class="sidebar-theme-chip" type="button" data-theme-choice="midnight-purple">Neon Purple</button>
+                </div>
+              </article>
+              <button class="profile-summary profile-summary-compact" id="profile-button" type="button">
+                <div class="avatar" id="profile-avatar">N</div>
+                <div class="profile-copy">
+                  <strong id="profile-name">Loading...</strong>
+                  <span id="profile-meta">offline</span>
+                </div>
+                <div class="profile-xp-compact">
+                  <div class="xp-track xp-track-mini"><span id="profile-xp-bar"></span></div>
+                  <span id="profile-xp-label">Level 1 · 0 / 120 XP</span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+            <div class="sidebar-main desktop-shell">
+              <div class="sidebar-head">
+                <div class="sidebar-panel-copy">
+                  <div class="sidebar-mobile-brand mobile-only" aria-hidden="true">
+                    <img class="sidebar-mobile-logo nexify-mark-image" src="./assets/nexify-connect-logo.png?v=6" alt="Nexify Connect logo">
+                    <div class="sidebar-mobile-wordmark">
+                      <strong>Nexify Connect</strong>
+                      <span>Chat smarter</span>
+                    </div>
+                  </div>
+                  <p class="kicker">Messages</p>
+                  <h2>Messages</h2>
+                </div>
+              <button class="icon-button mobile-only" id="mobile-close-sidebar" type="button" aria-label="Close menu">←</button>
+            </div>
+
+            <div class="sidebar-tools">
+              <input class="search-input" id="user-search" type="search" inputmode="search" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Search usernames, people or chats...">
+              <div class="search-hint" id="user-search-hint">Search by username or display name.</div>
+              <div class="message-filter-row" aria-label="Conversation filters">
+                <button class="message-filter-pill active" type="button" data-conversation-filter="all">All</button>
+                <button class="message-filter-pill" type="button" data-conversation-filter="unread">Unread</button>
+                <button class="message-filter-pill" type="button" data-conversation-filter="groups">Groups</button>
+                <button class="message-filter-pill" type="button" data-conversation-filter="dms">DMs</button>
+              </div>
+            </div>
+
+            <div class="list-shell list-shell-primary">
+              <div class="conversation-list conversation-list-primary" id="conversation-list"></div>
+            </div>
+
+            <div class="sidebar-discovery">
+              <div class="list-shell">
+                <div class="list-shell-head">
+                  <p class="list-label">People</p>
+                  <button class="inline-link sidebar-mini-link" id="new-chat-btn" type="button">Find people</button>
+                </div>
+                <div class="conversation-list conversation-list-secondary" id="contact-list"></div>
+              </div>
+            </div>
+
+            <div class="sidebar-foot">
+              <button class="button subtle full" id="settings-btn" type="button">Open Settings</button>
+              <button class="button danger full" id="logout-btn" type="button">Logout</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="drawer-overlay mobile-only" id="drawer-overlay" hidden></div>
+
+      <main class="workspace">
+        <header class="workspace-topbar">
+          <button class="icon-button mobile-only topbar-utility-btn" id="mobile-open-sidebar" type="button" aria-label="Open menu">
+            <span aria-hidden="true">☰</span>
+            <span class="sr-only">Open menu</span>
+          </button>
+          <div class="workspace-copy">
+            <div class="topbar-brand-chip mobile-only" aria-hidden="true">
+              <img class="topbar-brand-logo nexify-mark-image" src="./assets/nexify-connect-mark.svg" alt="Nexify Connect logo">
+              <div class="topbar-brand-wordmark">
+                <strong>Nexify Connect</strong>
+                <span>Connect Smarter</span>
+              </div>
+            </div>
+            <p class="kicker" id="workspace-kicker">Conversation</p>
+            <h2 id="chat-title">Select a chat</h2>
+          </div>
+          <div class="workspace-actions">
+            <button class="icon-button mobile-only topbar-utility-btn" id="topbar-mobile-search-btn" type="button" title="Search chats" aria-label="Search chats">
+              <span aria-hidden="true">⌕</span>
+              <span class="sr-only">Search chats</span>
+            </button>
+            <button class="desktop-only workspace-search-btn" id="workspace-search-btn" type="button" title="Search chats, people or rooms">
+              <span class="workspace-search-icon" aria-hidden="true">⌕</span>
+              <span class="workspace-search-copy">Search chats, people or rooms...</span>
+              <span class="workspace-search-shortcut" aria-hidden="true">⌘ K</span>
+            </button>
+            <button class="icon-button desktop-only topbar-utility-btn" id="topbar-messages-btn" type="button" title="Open messages" aria-label="Open messages">
+              <span aria-hidden="true">💬</span>
+            </button>
+            <button class="icon-button topbar-utility-btn" id="topbar-search-btn" type="button" title="Notifications" aria-label="Notifications">
+              <span aria-hidden="true">🔔</span>
+              <span class="topbar-notification-badge" aria-hidden="true">3</span>
+              <span class="sr-only">Notifications</span>
+            </button>
+            <button class="icon-button" id="refresh-devices-btn" type="button" title="Refresh devices">Refresh</button>
+            <button class="topbar-avatar" id="topbar-profile-btn" type="button" aria-label="Open profile">
+              <div class="avatar" id="topbar-profile-avatar">N</div>
+            </button>
+          </div>
+        </header>
+
+        <nav class="section-tabs desktop-shell" aria-label="Main sections">
+          <button class="section-tab active" id="nav-home-btn" type="button">Home</button>
+          <button class="section-tab" id="nav-chats-btn" type="button">Messages</button>
+          <button class="section-tab" id="nav-calls-btn" type="button">Calls</button>
+          <button class="section-tab" id="nav-rooms-btn" type="button">Rooms</button>
+          <button class="section-tab" id="nav-games-btn" type="button">Focus Pods</button>
+          <button class="section-tab" id="nav-ai-btn" type="button">Nexify Fit</button>
+          <button class="section-tab" id="nav-premium-btn" type="button">Nexify Edge</button>
+          <button class="section-tab" id="nav-profile-btn" type="button">Profile</button>
+          <button class="section-tab" id="nav-settings-btn" type="button">Settings</button>
+        </nav>
+
+        <section class="content-panel chat-panel" id="chat-panel">
+          <div class="empty-state" id="empty-state">
+            <div class="desktop-home">
+            <div class="dashboard-stack">
+              <div class="dashboard-hero">
+                <div class="dashboard-copy">
+                  <p class="kicker">WELCOME TO</p>
+                  <h3 id="dashboard-greeting">Welcome to Nexify Connect</h3>
+                  <p class="dashboard-hero-lead">Connect. Focus. Grow.</p>
+                  <p id="dashboard-subtitle">Chat with friends, join focus sessions, stay fit, and keep up with what matters from one clean desktop workspace.</p>
+                  <div class="dashboard-hero-actions">
+                    <button class="button primary" id="dashboard-explore-btn" type="button">Explore Features</button>
+                    <button class="button secondary" id="dashboard-start-chat-btn" type="button">Start Chat</button>
+                  </div>
+                  <div class="dashboard-xp-card">
+                    <div class="dashboard-xp-head">
+                      <span class="xp-level-pill" id="dashboard-xp-level">Today</span>
+                      <span class="xp-reward-pill" id="dashboard-xp-reward">Ready</span>
+                    </div>
+                    <div class="xp-track dashboard-xp-track"><span id="dashboard-xp-bar"></span></div>
+                    <p class="dashboard-xp-copy" id="dashboard-xp-label">Edge, Focus Pods, rooms, and workouts stay available from the same dashboard.</p>
+                  </div>
+                </div>
+                <div class="dashboard-hero-side">
+                  <div class="dashboard-hero-mark" aria-hidden="true">
+                    <img class="nexify-brand-image" src="./assets/nexify-connect-logo.png?v=6" alt="Nexify Connect logo">
+                  </div>
+                </div>
+              </div>
+
+              <div class="dashboard-stat-grid">
+                <article class="dashboard-stat-card">
+                  <span class="dashboard-stat-icon" aria-hidden="true">◔</span>
+                  <strong id="dashboard-unread-count">0</strong>
+                  <span>Unread Messages</span>
+                </article>
+                <article class="dashboard-stat-card">
+                  <span class="dashboard-stat-icon" aria-hidden="true">◌</span>
+                  <strong id="dashboard-friends-count">0</strong>
+                  <span>Friends Online</span>
+                </article>
+                <article class="dashboard-stat-card">
+                  <span class="dashboard-stat-icon" aria-hidden="true">♛</span>
+                  <strong id="dashboard-plan-value">0m</strong>
+                  <span>Focus Time Today</span>
+                </article>
+                <article class="dashboard-stat-card">
+                  <span class="dashboard-stat-icon" aria-hidden="true">✦</span>
+                  <strong id="dashboard-challenge-value">0</strong>
+                  <span>Workouts This Week</span>
+                </article>
+                <article class="dashboard-stat-card">
+                  <span class="dashboard-stat-icon" aria-hidden="true">📰</span>
+                  <strong id="dashboard-pulse-count">0</strong>
+                  <span>Edge Updates</span>
+                </article>
+              </div>
+
+              <div class="dashboard-quick-grid">
+                <button class="quick-action-card" id="quick-action-new-chat" type="button">
+                  <span class="quick-action-icon">+</span>
+                  <strong>New chat</strong>
+                  <small>Find people and start fast.</small>
+                </button>
+                <button class="quick-action-card" id="quick-action-rooms" type="button">
+                  <span class="quick-action-icon">#</span>
+                  <strong>Create room</strong>
+                  <small>Open a clean study, work, or community space.</small>
+                </button>
+                <button class="quick-action-card" id="quick-action-premium" type="button">
+                  <span class="quick-action-icon">◎</span>
+                  <strong>Join Focus Pod</strong>
+                  <small>Move into a live structured session for deep work.</small>
+                </button>
+                <button class="quick-action-card" id="quick-action-ai" type="button">
+                  <span class="quick-action-icon">✚</span>
+                  <strong>Start Workout</strong>
+                  <small>Open Nexify Fit and begin today’s routine.</small>
+                </button>
+                <button class="quick-action-card" id="quick-action-squad" type="button">
+                  <span class="quick-action-icon">📰</span>
+                  <strong>Edge Brief</strong>
+                  <small>Read a short, source-aware update and open detail.</small>
+                </button>
+                <button class="quick-action-card" id="quick-action-voice-room" type="button">
+                  <span class="quick-action-icon">☎</span>
+                  <strong>Voice call</strong>
+                  <small>Start a clean audio call from your main workspace.</small>
+                </button>
+              </div>
+
+                <div class="dashboard-focus-pulse-grid">
+                  <article class="dashboard-spotlight-card dashboard-focus-hub" id="dashboard-focus-hub"></article>
+                  <article class="dashboard-spotlight-card dashboard-fit-hub" id="dashboard-fit-hub"></article>
+                  <article class="dashboard-spotlight-card dashboard-pulse-hub" id="dashboard-pulse-hub"></article>
+                </div>
+
+              <div class="dashboard-section-head">
+                <div>
+                  <p class="kicker">Recent</p>
+                  <h4>Recent chats</h4>
+                </div>
+                <button class="button secondary small" id="dashboard-open-latest-btn" type="button">Open Latest</button>
+              </div>
+              <div class="empty-state-list" id="empty-state-list"></div>
+            </div>
+            </div>
+
+            <div class="mobile-home" id="mobile-home">
+              <section class="mobile-home-hero-card">
+                <div class="mobile-home-hero-copy">
+                  <p class="kicker">Home</p>
+                  <h3 id="mobile-home-greeting">Your world. All connected.</h3>
+                  <p id="mobile-home-subtitle">Chat, focus, move, and stay current from one clean mobile workspace.</p>
+                </div>
+                <div class="mobile-home-hero-mark" aria-hidden="true">
+                  <img class="nexify-mark-image" src="./assets/nexify-connect-mark.svg" alt="Nexify Connect mark">
+                </div>
+              </section>
+
+              <section class="mobile-home-actions" aria-label="Quick actions">
+                <button class="mobile-home-action-card" id="mobile-home-start-chat-btn" type="button">
+                  <span class="mobile-home-action-icon" aria-hidden="true">💬</span>
+                  <strong>New Chat</strong>
+                </button>
+                <button class="mobile-home-action-card" id="mobile-home-calls-btn" type="button">
+                  <span class="mobile-home-action-icon" aria-hidden="true">📞</span>
+                  <strong>Calls</strong>
+                </button>
+                <button class="mobile-home-action-card" id="mobile-home-pods-btn" type="button">
+                  <span class="mobile-home-action-icon" aria-hidden="true">◎</span>
+                  <strong>Pods</strong>
+                </button>
+                <button class="mobile-home-action-card" id="mobile-home-fit-btn" type="button">
+                  <span class="mobile-home-action-icon" aria-hidden="true">✚</span>
+                  <strong>Fit</strong>
+                </button>
+                <button class="mobile-home-action-card" id="mobile-home-edge-btn" type="button">
+                  <span class="mobile-home-action-icon" aria-hidden="true">📰</span>
+                  <strong>Edge</strong>
+                </button>
+                <button class="mobile-home-action-card" id="mobile-home-rooms-btn" type="button">
+                  <span class="mobile-home-action-icon" aria-hidden="true">#</span>
+                  <strong>Rooms</strong>
+                </button>
+              </section>
+
+              <section class="mobile-home-stats">
+                <article class="mobile-home-stat-card">
+                  <strong id="mobile-home-unread-count">0</strong>
+                  <span>Unread</span>
+                </article>
+                <article class="mobile-home-stat-card">
+                  <strong id="mobile-home-online-count">0</strong>
+                  <span>Online</span>
+                </article>
+                <article class="mobile-home-stat-card">
+                  <strong id="mobile-home-focus-count">0m</strong>
+                  <span>Focus</span>
+                </article>
+                <article class="mobile-home-stat-card">
+                  <strong id="mobile-home-edge-count">0</strong>
+                  <span>Edge</span>
+                </article>
+              </section>
+
+              <section class="mobile-home-module-grid">
+                <article class="mobile-home-module-card">
+                  <div class="mobile-home-module-head">
+                    <div>
+                      <p class="kicker">Focus Pods</p>
+                      <h4>Live sessions</h4>
+                    </div>
+                    <button class="inline-link" id="mobile-home-focus-open-btn" type="button">Open</button>
+                  </div>
+                  <p id="mobile-home-focus-copy">Create or join a structured session for study, coding, or deep work.</p>
+                </article>
+                <article class="mobile-home-module-card">
+                  <div class="mobile-home-module-head">
+                    <div>
+                      <p class="kicker">Nexify Fit</p>
+                      <h4>Today’s routine</h4>
+                    </div>
+                    <button class="inline-link" id="mobile-home-fit-open-btn" type="button">Open</button>
+                  </div>
+                  <p id="mobile-home-fit-copy-alt">A daily routine for strength, mobility, and consistency.</p>
+                </article>
+                <article class="mobile-home-module-card">
+                  <div class="mobile-home-module-head">
+                    <div>
+                      <p class="kicker">Nexify Edge</p>
+                      <h4>Short updates</h4>
+                    </div>
+                    <button class="inline-link" id="mobile-home-edge-open-btn" type="button">Open</button>
+                  </div>
+                  <p id="mobile-home-edge-copy-alt">Source-aware briefs for students, India, world affairs, and tech.</p>
+                </article>
+              </section>
+
+              <section class="mobile-home-feed-card">
+                <div class="mobile-home-section-head">
+                  <div>
+                    <p class="kicker">Recent</p>
+                    <h4>Recent chats</h4>
+                  </div>
+                  <button class="inline-link" id="mobile-home-open-chats-btn" type="button">Open</button>
+                </div>
+                <div class="mobile-home-feed-list" id="mobile-home-recent-chats"></div>
+              </section>
+
+              <section class="mobile-home-feed-card">
+                <div class="mobile-home-section-head">
+                  <div>
+                    <p class="kicker">Rooms</p>
+                    <h4>Live spaces</h4>
+                  </div>
+                  <button class="inline-link" id="mobile-home-open-rooms-btn" type="button">Open</button>
+                </div>
+                <div class="mobile-home-feed-list" id="mobile-home-recent-rooms"></div>
+              </section>
+            </div>
+          </div>
+
+          <div class="chat-shell hidden" id="chat-shell">
+            <header class="chat-header">
+              <div class="chat-peer">
+                <div class="avatar" id="chat-peer-avatar">U</div>
+                <div>
+                  <h3 id="chat-peer-name">Unknown</h3>
+                  <p id="chat-peer-status">Offline</p>
+                </div>
+              </div>
+              <div class="chat-search-pill" id="chat-search-pill">Swipe a bubble to reply fast</div>
+              <div class="chat-actions">
+                <button class="icon-button" id="voice-call-btn" type="button" title="Voice call">Call</button>
+                <button class="icon-button" id="video-call-btn" type="button" title="Video call">Video</button>
+              </div>
+            </header>
+
+            <div class="message-feed" id="message-feed" aria-live="polite"></div>
+            <button class="jump-latest-btn hidden" id="jump-latest-btn" type="button">Jump to latest</button>
+            <div class="typing-indicator hidden" id="typing-indicator">Someone is typing...</div>
+
+            <form class="composer" id="composer-form">
+              <div class="reply-bar hidden" id="reply-bar">
+                <div class="reply-copy" id="reply-preview-text">Replying...</div>
+                <button class="button secondary small" id="cancel-reply-btn" type="button">Cancel</button>
+              </div>
+              <div class="attachment-preview hidden" id="attachment-preview-bar">
+                <img class="attachment-preview-image hidden" id="attachment-preview-image" alt="Selected attachment preview">
+                <div class="attachment-preview-copy">
+                  <div id="attachment-preview-text">Attachment ready to send</div>
+                  <div class="attachment-upload-progress hidden" id="attachment-upload-progress">
+                    <span class="attachment-upload-bar" id="attachment-upload-bar"></span>
+                  </div>
+                </div>
+                <button class="button secondary small" id="clear-attachment-btn" type="button">Clear</button>
+              </div>
+              <div class="sticker-suggestions hidden" id="sticker-suggestions"></div>
+              <div class="voice-recording-bar hidden" id="voice-recording-bar">
+                <div class="voice-recording-copy">
+                  <strong id="voice-recording-status">Hold to record</strong>
+                  <span>Slide left to cancel</span>
+                </div>
+                <div class="voice-recording-progress"><span id="voice-recording-meter"></span></div>
+              </div>
+              <div class="composer-shell">
+                <div class="composer-leading">
+                  <button class="icon-button" id="attach-image-btn" type="button" title="Open attachments">+</button>
+                  <button class="icon-button" id="emoji-btn" type="button" title="Open emoji picker">☺</button>
+                  <button class="icon-button" id="sticker-btn" type="button" title="Open sticker picker">✦</button>
+                  <button class="icon-button composer-gif-btn" id="gif-btn" type="button" title="Open GIF picker">GIF</button>
+                </div>
+                <textarea id="message-input" rows="1" maxlength="5000" placeholder="Type a message"></textarea>
+                <div class="composer-actions">
+                  <button class="icon-button hidden" id="mic-message-btn" type="button" title="Hold to record voice note">Mic</button>
+                  <button class="button primary" id="send-message-btn" type="submit">Send</button>
+                </div>
+              </div>
+              <input id="image-upload-input" type="file" accept="image/*,video/*" hidden>
+              <input id="camera-upload-input" type="file" accept="image/*" capture="environment" hidden>
+              <input id="audio-upload-input" type="file" accept="audio/*" hidden>
+              <input id="document-upload-input" type="file" hidden>
+            </form>
+            <div class="attachment-sheet hidden" id="attachment-sheet" aria-label="Attachment options">
+              <div class="attachment-sheet-head">
+                <p class="kicker">Attachments</p>
+                <button class="icon-button" id="close-attachment-sheet-btn" type="button" title="Close attachment menu">Close</button>
+              </div>
+              <div class="attachment-grid">
+                <button class="attachment-action" id="attach-photo-video-btn" type="button"><span>Photo</span><strong>Photos &amp; Videos</strong></button>
+                <button class="attachment-action" id="attach-camera-btn" type="button"><span>Cam</span><strong>Camera</strong></button>
+                <button class="attachment-action" id="attach-document-btn" type="button"><span>Doc</span><strong>Document</strong></button>
+                <button class="attachment-action" id="attach-audio-btn" type="button"><span>Audio</span><strong>Audio</strong></button>
+                <button class="attachment-action" id="attach-contact-btn" type="button"><span>Card</span><strong>Contact</strong></button>
+                <button class="attachment-action" id="attach-poll-btn" type="button"><span>Poll</span><strong>Poll</strong></button>
+                <button class="attachment-action" id="attach-event-btn" type="button"><span>Event</span><strong>Event</strong></button>
+                <button class="attachment-action" id="attach-sticker-btn" type="button"><span>FX</span><strong>Stickers</strong></button>
+              </div>
+            </div>
+            <div class="sticker-sheet hidden" id="sticker-sheet" aria-label="Media picker">
+              <div class="attachment-sheet-head">
+                <div>
+                  <p class="kicker">Media Lounge</p>
+                  <h4 id="media-picker-title">Pick a vibe</h4>
+                </div>
+                <button class="icon-button" id="close-sticker-sheet-btn" type="button" title="Close sticker picker">Close</button>
+              </div>
+              <div class="media-picker-tabs" id="media-picker-tabs"></div>
+              <label class="media-search-wrap" for="media-search-input">
+                <span class="sr-only">Search media</span>
+                <input id="media-search-input" type="search" placeholder="Search emojis, stickers, and GIFs">
+              </label>
+              <p class="media-picker-status" id="media-picker-status">Use expressive media without leaving the chat.</p>
+              <div class="media-trending hidden" id="media-trending-wrap">
+                <p class="list-label">Trending</p>
+                <div class="sticker-pack" id="media-trending-grid"></div>
+              </div>
+              <div class="sticker-categories" id="sticker-categories"></div>
+              <div class="sticker-recents hidden" id="sticker-recents-wrap">
+                <p class="list-label">Recent</p>
+                <div class="sticker-pack" id="sticker-recents"></div>
+              </div>
+              <div class="sticker-pack-grid" id="sticker-pack-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="content-panel hidden" id="friends-panel">
+          <div class="panel-grid">
+            <article class="feature-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Friend Requests</p>
+                  <h3>Incoming</h3>
+                </div>
+              </div>
+              <div class="stack-list" id="friend-requests-list"></div>
+            </article>
+            <article class="feature-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Friends</p>
+                  <h3>Your network</h3>
+                </div>
+              </div>
+              <div class="stack-list" id="friends-list-view"></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="content-panel hidden" id="rooms-panel">
+          <div class="panel-grid rooms-grid">
+            <article class="feature-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Group Spaces</p>
+                  <h3>Gaming and study rooms</h3>
+                </div>
+                <button class="button primary small" id="create-room-btn" type="button">Create Room</button>
+              </div>
+              <div class="inline-row wrap">
+                <button class="button secondary small" id="create-group-room-btn" type="button">Group</button>
+                <button class="button secondary small" id="create-gaming-room-btn" type="button">Gaming</button>
+                <button class="button secondary small" id="create-study-room-btn" type="button">Study</button>
+              </div>
+              <div class="room-builder-glance">
+                <strong>Better room setup</strong>
+                <span>Use the creator sheet to choose the room type, add members, upload an icon, and set who can invite or post.</span>
+              </div>
+              <div class="rooms-vibe-spotlight" id="rooms-vibe-spotlight"></div>
+              <div class="dashboard-avatar-strip vibe-people-strip room-vibe-people-strip" id="rooms-vibe-people-strip"></div>
+              <div class="vibe-room-toolbar">
+                <input class="search-input" id="vibe-room-search" type="search" placeholder="Search vibe rooms, moods, or room names">
+                <div class="vibe-room-filter-chips" id="vibe-room-filter-chips"></div>
+              </div>
+              <div class="vibe-room-card-list" id="vibe-room-results"></div>
+              <div class="stack-list" id="rooms-list"></div>
+            </article>
+            <article class="feature-card room-chat-card">
+              <div class="panel-head">
+                <div class="room-title-shell">
+                  <div class="avatar room-avatar" id="room-avatar">R</div>
+                  <div>
+                  <p class="kicker">Room Chat</p>
+                  <h3 id="room-title">Select a room</h3>
+                  </div>
+                </div>
+                <div class="stack-item-actions hidden" id="room-actions">
+                  <button class="button secondary small" id="change-room-photo-btn" type="button">Change Icon</button>
+                  <button class="button secondary small" id="rename-room-btn" type="button">Rename</button>
+                  <button class="button secondary small" id="remove-room-member-btn" type="button">Remove Member</button>
+                </div>
+              </div>
+              <div class="room-meta hidden" id="room-meta"></div>
+              <div class="room-live-strip hidden" id="room-live-strip"></div>
+              <div class="stack-list hidden" id="room-members-list"></div>
+              <div class="room-feed" id="room-feed"></div>
+              <form class="composer hidden" id="room-composer-form">
+                <textarea id="room-message-input" rows="1" maxlength="5000" placeholder="Message the room"></textarea>
+                <div class="composer-actions">
+                  <button class="button secondary" id="add-room-member-btn" type="button">Add Member</button>
+                  <button class="button primary" id="room-send-btn" type="submit">Send</button>
+                </div>
+              </form>
+            </article>
+          </div>
+        </section>
+
+        <section class="content-panel hidden" id="ai-panel">
+          <div class="panel-grid fit-grid">
+            <article class="feature-card fit-overview-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Discipline &amp; movement</p>
+                  <h3>Nexify Fit</h3>
+                </div>
+                <button class="button primary small" id="fit-start-btn" type="button">Start Routine</button>
+              </div>
+              <div class="focus-chip-row" id="fit-mode-chips"></div>
+              <div class="stats-row fit-stats-row">
+                <div class="stat-card">
+                  <strong id="fit-active-mode">Beginner</strong>
+                  <span>Current mode</span>
+                </div>
+                <div class="stat-card">
+                  <strong id="fit-today-status">Ready</strong>
+                  <span>Today's status</span>
+                </div>
+                <div class="stat-card">
+                  <strong id="fit-streak-value">0</strong>
+                  <span>Consistency</span>
+                </div>
+                <div class="stat-card">
+                  <strong id="fit-timer-label">00:00</strong>
+                  <span>Routine timer</span>
+                </div>
+              </div>
+              <div class="stack-item info-card" id="fit-routine-summary"></div>
+            </article>
+            <article class="feature-card fit-plan-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Today's plan</p>
+                  <h3 id="fit-routine-title">Choose a mode</h3>
+                </div>
+                <button class="button secondary small" id="fit-complete-btn" type="button">Save Completion</button>
+              </div>
+              <div class="fit-routine-sections" id="fit-routine-sections"></div>
+            </article>
+            <article class="feature-card fit-checklist-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Execution</p>
+                  <h3>Checklist and notes</h3>
+                </div>
+              </div>
+              <div class="stack-list" id="fit-checklist"></div>
+              <div class="stack-item info-card" id="fit-progress-note"></div>
+              <div class="stack-item info-card" id="fit-safety-note"></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="content-panel hidden" id="games-panel">
+          <div class="panel-grid focus-grid">
+            <article class="feature-card focus-overview-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Productivity Dashboard</p>
+                  <h3>Focus Pods</h3>
+                </div>
+                <button class="button primary small" id="focus-create-btn" type="button">Create Pod</button>
+              </div>
+              <div class="stats-row focus-stats-row">
+                <div class="stat-card">
+                  <strong id="focus-today-time">0m</strong>
+                  <span>Today's focus time</span>
+                </div>
+                <div class="stat-card">
+                  <strong id="focus-sessions-count">0</strong>
+                  <span>Sessions completed</span>
+                </div>
+                <div class="stat-card">
+                  <strong id="focus-current-pod">None</strong>
+                  <span>Current active pod</span>
+                </div>
+                <div class="stat-card">
+                  <strong id="focus-upcoming-session">Ready</strong>
+                  <span>Next session</span>
+                </div>
+              </div>
+              <div class="focus-weekly-chart" id="focus-weekly-chart">Weekly focus chart is ready for live data sync.</div>
+            </article>
+            <article class="feature-card focus-catalog-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Structured sessions</p>
+                  <h3>Join or create a pod</h3>
+                </div>
+              </div>
+              <div class="focus-chip-row" id="focus-category-chips"></div>
+              <div class="focus-chip-row focus-duration-row" id="focus-duration-chips"></div>
+              <div class="stack-list focus-pod-list" id="focus-pod-list"></div>
+            </article>
+            <article class="feature-card focus-active-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Active Session</p>
+                  <h3 id="focus-active-heading">No focus pod live</h3>
+                </div>
+                <span class="room-live-pill" id="focus-live-pill">Idle</span>
+              </div>
+              <div class="focus-active-shell" id="focus-active-shell"></div>
+              <div class="focus-participant-list" id="focus-participant-list"></div>
+              <div class="inline-row wrap focus-action-row">
+                <button class="button secondary small" id="focus-checkin-btn" type="button">Check In</button>
+                <button class="button secondary small" id="focus-break-btn" type="button">Take Break</button>
+                <button class="button secondary small" id="focus-open-room-btn" type="button">Open Pod Chat</button>
+                <button class="button danger small" id="focus-end-btn" type="button">End Session</button>
+              </div>
+              <div class="stack-item info-card focus-summary-shell" id="focus-summary-shell"></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="content-panel hidden" id="challenges-panel">
+          <div class="panel-grid">
+            <article class="feature-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Daily Progress</p>
+                  <h3>Challenge streak</h3>
+                </div>
+              </div>
+              <div class="stats-row">
+                <div class="stat-card">
+                  <strong id="streak-value">0</strong>
+                  <span>Day streak</span>
+                </div>
+                <div class="stat-card">
+                  <strong id="challenge-points-value">0</strong>
+                  <span>Total points</span>
+                </div>
+              </div>
+              <div class="badge-row" id="reward-badge-list"></div>
+            </article>
+            <article class="feature-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Today</p>
+                  <h3>Daily challenges</h3>
+                </div>
+                <button class="button secondary small" id="refresh-challenges-btn" type="button">Refresh</button>
+              </div>
+              <div class="stack-list" id="challenge-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="content-panel hidden" id="premium-panel">
+          <div class="panel-grid pulse-grid">
+            <article class="feature-card pulse-feed-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Awareness</p>
+                  <h3>Nexify Edge</h3>
+                </div>
+                <button class="button secondary small" id="pulse-refresh-btn" type="button">Refresh</button>
+              </div>
+              <div class="focus-chip-row pulse-chip-row" id="pulse-category-chips"></div>
+              <div class="stack-item info-card pulse-api-state">
+                <strong>API-ready architecture</strong>
+                <span>Nexify Edge is ready. Connect a verified news API to show live updates. Example cards stay clearly marked as demo content.</span>
+              </div>
+              <div class="stack-list pulse-card-list" id="pulse-card-list"></div>
+            </article>
+            <article class="feature-card pulse-detail-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Detail View</p>
+                  <h3 id="pulse-detail-title">Select a brief</h3>
+                </div>
+              </div>
+              <div class="stack-item info-card" id="pulse-detail-status">
+                Choose a Pulse Brief to see what happened, why it matters, what is verified, and what still needs careful source checking.
+              </div>
+              <div class="pulse-detail-content" id="pulse-detail-content"></div>
+              <div class="inline-row wrap pulse-detail-actions">
+                <button class="button primary" id="pulse-discuss-btn" type="button">Discuss this</button>
+                <button class="button secondary" id="pulse-save-btn" type="button">Save brief</button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="content-panel hidden" id="settings-panel">
+          <div class="panel-grid settings-panel-grid">
+            <article class="feature-card settings-feature-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Profile</p>
+                  <h3>Your account</h3>
+                </div>
+                <button class="button secondary small" id="settings-panel-open-btn" type="button">Edit</button>
+              </div>
+              <div class="settings-panel-profile">
+                <div class="avatar xl" id="settings-panel-avatar">N</div>
+                <div class="settings-panel-copy">
+                  <strong id="settings-panel-name">Your profile</strong>
+                  <span id="settings-panel-username">@username</span>
+                  <p id="settings-panel-status">Your status will appear here.</p>
+                </div>
+              </div>
+              <div class="settings-panel-plan">
+                <span class="plan-pill" id="settings-panel-plan">FREE</span>
+                <span>Theme, privacy, devices, and billing shortcuts in one place.</span>
+              </div>
+              <div class="settings-panel-evolution">
+                <div class="settings-panel-evolution-head">
+                  <strong id="settings-evolution-level">Level 1</strong>
+                  <span id="settings-evolution-reward">Origin ring</span>
+                </div>
+                <div class="xp-track xp-track-compact"><span id="settings-evolution-bar"></span></div>
+                <small id="settings-evolution-label">0 / 120 XP to Pulse Ring</small>
+              </div>
+            </article>
+
+            <article class="feature-card settings-links-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">Shortcuts</p>
+                  <h3>Manage your workspace</h3>
+                </div>
+              </div>
+              <div class="stack-list settings-shortcuts">
+                <button class="stack-item settings-shortcut" id="settings-account-shortcut" type="button">
+                  <strong>Account and profile</strong>
+                  <span>Update your display name, username, photo, and bio.</span>
+                </button>
+                <button class="stack-item settings-shortcut" id="settings-devices-shortcut" type="button">
+                  <strong>Call devices</strong>
+                  <span>Refresh microphones, cameras, and audio output safely.</span>
+                </button>
+                <button class="stack-item settings-shortcut" id="settings-privacy-shortcut" type="button">
+                  <strong>Privacy controls</strong>
+                  <span>Last seen, online visibility, and read receipts.</span>
+                </button>
+                <button class="stack-item settings-shortcut" id="settings-premium-shortcut" type="button">
+                  <strong>Premium and billing</strong>
+                  <span>Review your active plan and open upgrade options.</span>
+                </button>
+                <button class="stack-item settings-shortcut" id="settings-help-shortcut" type="button">
+                  <strong>Help and legal</strong>
+                  <span>Open Nexify Connect terms and privacy details.</span>
+                </button>
+              </div>
+              <button class="button danger full" id="settings-logout-btn" type="button">Logout</button>
+            </article>
+
+            <article class="feature-card settings-about-card">
+              <div class="panel-head">
+                <div>
+                  <p class="kicker">About</p>
+                  <h3>Nexify Connect</h3>
+                </div>
+              </div>
+              <div class="settings-about-lockup">
+                <img class="settings-about-logo nexify-brand-image" src="./assets/nexify-connect-logo.png?v=6" alt="Nexify Connect logo">
+                <div>
+                  <strong>Connect Smarter</strong>
+                  <span>Premium messaging, calls, rooms, and identity in one polished communication app.</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+        <aside class="workspace-utility desktop-only desktop-shell" id="workspace-utility">
+          <article class="feature-card utility-card">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">Upcoming Pods</p>
+                <h3>Stay in flow</h3>
+              </div>
+              <button class="inline-link" id="utility-view-plan-btn" type="button">View all</button>
+            </div>
+            <div id="utility-plan-slot"></div>
+          </article>
+          <article class="feature-card utility-card">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">Calendar &amp; Time</p>
+                <h3>This week</h3>
+              </div>
+              <span class="utility-month-label" id="utility-calendar-month">May 2024</span>
+            </div>
+            <div class="utility-calendar-grid" id="utility-calendar-grid"></div>
+          </article>
+          <article class="feature-card utility-card">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">Quick Notes</p>
+                <h3>Keep moving</h3>
+              </div>
+            </div>
+            <div id="utility-reminders-slot"></div>
+          </article>
+          <article class="feature-card utility-card">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">Trending Rooms</p>
+                <h3>Live now</h3>
+              </div>
+            </div>
+            <div id="utility-friends-slot"></div>
+          </article>
+          <article class="feature-card utility-card">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">Edge Alerts</p>
+                <h3>Quick read</h3>
+              </div>
+              <button class="inline-link" id="utility-view-edge-btn" type="button">View all</button>
+            </div>
+            <div id="utility-pulse-slot"></div>
+          </article>
+        </aside>
+      </main>
+    </section>
+
+    <div class="incoming-overlay hidden" id="incoming-overlay">
+      <div class="incoming-card">
+        <div class="incoming-orbit incoming-orbit-one" aria-hidden="true"></div>
+        <div class="incoming-orbit incoming-orbit-two" aria-hidden="true"></div>
+        <p class="kicker">Incoming call</p>
+        <div class="avatar xl" id="incoming-avatar">U</div>
+        <h3 id="incoming-name">Unknown</h3>
+        <p id="incoming-type">Voice call</p>
+        <p class="incoming-note">Answer now to jump back into the conversation without losing your flow.</p>
+        <div class="incoming-meta-row" aria-hidden="true">
+          <span class="call-chip live">Live invite</span>
+          <span class="call-chip">Nexify Connect</span>
+        </div>
+        <div class="incoming-quick-actions mobile-only">
+          <button class="incoming-quick-button" id="incoming-message-btn" type="button">
+            <span class="incoming-quick-icon" aria-hidden="true">💬</span>
+            <span>Message</span>
+          </button>
+          <button class="incoming-quick-button" id="incoming-remind-btn" type="button">
+            <span class="incoming-quick-icon" aria-hidden="true">🕒</span>
+            <span>Remind Me</span>
+          </button>
+        </div>
+        <div class="incoming-actions">
+          <button class="button danger" id="reject-call-btn" type="button">Reject</button>
+          <button class="button primary" id="accept-call-btn" type="button">Accept</button>
+        </div>
+        <button class="incoming-slide-answer mobile-only" id="incoming-slide-answer-btn" type="button">
+          <span class="incoming-slide-answer-thumb" aria-hidden="true">📞</span>
+          <span class="incoming-slide-answer-copy">Slide to <strong>answer</strong></span>
+          <span class="incoming-slide-answer-chevron" aria-hidden="true">»</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="call-stage hidden" id="call-stage">
+      <video autoplay playsinline id="remote-video" class="remote-video"></video>
+      <div class="call-fallback" id="call-fallback">
+        <div class="call-fallback-orb" aria-hidden="true"></div>
+        <div class="avatar xl" id="call-avatar">U</div>
+        <h3 id="call-peer-name">Unknown</h3>
+        <p id="call-status-text">Connecting...</p>
+        <div class="call-live-note" id="call-live-note">Your controls stay one thumb away.</div>
+      </div>
+      <div class="call-topbar">
+        <div class="call-identity">
+          <p class="kicker" id="call-kind-label">Voice Call</p>
+          <h3 id="call-title">Nexify Connect Call</h3>
+          <p class="call-subcopy">Connect Smarter with a focused layout that keeps the important controls close.</p>
+        </div>
+        <div class="call-meta">
+          <span class="call-chip live" id="call-live-chip">LIVE</span>
+          <span class="call-chip" id="call-quality">Waiting</span>
+          <span class="call-chip" id="call-timer">00:00</span>
+        </div>
+      </div>
+      <div class="screen-share-banner hidden" id="screen-share-banner">
+        <span class="screen-share-dot" aria-hidden="true"></span>
+        <span>Sharing screen live</span>
+        <button class="button tertiary small" id="stop-sharing-btn" type="button">Stop sharing</button>
+      </div>
+      <div class="local-preview-wrap" id="local-preview-wrap">
+        <video autoplay muted playsinline id="local-video" class="local-video"></video>
+      </div>
+      <div class="call-controls">
+        <button class="icon-button" id="toggle-mic-btn" type="button" aria-label="Toggle microphone">Mic</button>
+        <button class="icon-button" id="toggle-camera-btn" type="button" aria-label="Toggle camera">Cam</button>
+        <button class="icon-button" id="share-screen-btn" type="button" aria-label="Share screen">Share</button>
+        <button class="icon-button" id="flip-camera-btn" type="button" aria-label="Switch camera">Flip</button>
+        <button class="icon-button" id="call-device-btn" type="button" aria-label="Open call device settings">Gear</button>
+        <button class="icon-button danger-fill" id="end-call-btn" type="button" aria-label="End call">End</button>
+      </div>
+    </div>
+
+    <dialog class="settings-modal" id="settings-modal">
+      <form method="dialog" class="modal-card settings-card">
+        <div class="modal-head">
+          <div>
+            <p class="kicker">Preferences</p>
+            <h3>Devices and Privacy</h3>
+          </div>
+          <button class="icon-button" id="close-settings-btn" type="submit" aria-label="Close settings">X</button>
+        </div>
+
+        <div class="settings-grid">
+          <label class="field">
+            <span>Display name</span>
+            <input id="settings-display-name" type="text" maxlength="50" placeholder="Display name">
+          </label>
+          <label class="field">
+            <span>Username</span>
+            <input id="settings-username" type="text" maxlength="20" placeholder="username">
+          </label>
+          <label class="field">
+            <span>Bio / Status</span>
+            <textarea id="settings-bio" rows="3" maxlength="139" placeholder="Your status"></textarea>
+          </label>
+          <div class="field">
+            <span>Profile photo</span>
+            <div class="inline-row">
+              <div class="avatar" id="settings-photo-preview">N</div>
+              <button class="button secondary small" id="change-photo-btn" type="button">Change Photo</button>
+              <input id="profile-photo-input" type="file" accept="image/*" hidden>
+            </div>
+          </div>
+          <div class="field">
+            <span>Quick mood</span>
+            <div class="status-presets">
+              <button class="status-preset-chip" data-status-preset="Locked in and online." type="button">Locked In</button>
+              <button class="status-preset-chip" data-status-preset="Squad ready for gaming." type="button">Squad Ready</button>
+              <button class="status-preset-chip" data-status-preset="Study mode in progress." type="button">Study Mode</button>
+              <button class="status-preset-chip" data-status-preset="Low-key and vibing." type="button">Vibing</button>
+            </div>
+          </div>
+          <label class="field">
+            <span>Theme</span>
+            <select id="theme-select">
+              <option value="amoled">AMOLED</option>
+              <option value="cyber">Cyber</option>
+              <option value="matrix">Matrix</option>
+              <option value="midnight-purple">Neon Purple</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Microphone</span>
+            <select id="mic-select"></select>
+          </label>
+          <label class="field">
+            <span>Camera</span>
+            <select id="camera-select"></select>
+          </label>
+          <label class="field">
+            <span>Speaker / Output</span>
+            <select id="speaker-select"></select>
+          </label>
+          <label class="field">
+            <span>Last seen</span>
+            <select id="privacy-last-seen">
+              <option value="everyone">Everyone</option>
+              <option value="contacts">People</option>
+              <option value="nobody">Nobody</option>
+            </select>
+          </label>
+          <label class="check-row">
+            <input id="privacy-online-status" type="checkbox">
+            <span>Show online status</span>
+          </label>
+          <label class="check-row">
+            <input id="privacy-read-receipts" type="checkbox">
+            <span>Send read receipts</span>
+          </label>
+        </div>
+
+        <div class="modal-actions">
+          <button class="button secondary" id="refresh-devices-inside-btn" type="button">Refresh devices</button>
+          <button class="button primary" id="save-settings-btn" type="button">Save settings</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="settings-modal" id="legal-modal">
+      <div class="modal-card legal-card">
+        <div class="modal-head">
+          <div>
+            <p class="kicker">Legal</p>
+            <h3 id="legal-title">Terms of Service</h3>
+          </div>
+          <button class="icon-button" id="close-legal-btn" type="button" aria-label="Close legal document">X</button>
+        </div>
+        <div class="legal-scroll" id="legal-content"></div>
+      </div>
+    </dialog>
+
+    <dialog class="settings-modal" id="prompt-modal">
+      <form method="dialog" class="modal-card action-prompt-card" id="prompt-form">
+        <div class="modal-head">
+          <div>
+            <p class="kicker">Quick action</p>
+            <h3 id="prompt-title">Enter a value</h3>
+          </div>
+          <button class="icon-button" id="close-prompt-btn" type="button" aria-label="Close prompt">X</button>
+        </div>
+        <p class="prompt-copy" id="prompt-message">Add details to continue.</p>
+        <label class="field" id="prompt-input-wrap">
+          <span id="prompt-input-label">Value</span>
+          <input id="prompt-input" type="text" autocomplete="off">
+        </label>
+        <label class="field hidden" id="prompt-textarea-wrap">
+          <span id="prompt-textarea-label">Details</span>
+          <textarea id="prompt-textarea" rows="4"></textarea>
+        </label>
+        <label class="field hidden" id="prompt-select-wrap">
+          <span id="prompt-select-label">Choose</span>
+          <select id="prompt-select"></select>
+        </label>
+        <p class="prompt-helper hidden" id="prompt-helper"></p>
+        <div class="modal-actions">
+          <button class="button secondary" id="prompt-cancel-btn" type="button">Cancel</button>
+          <button class="button primary" id="prompt-confirm-btn" type="submit">Continue</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="settings-modal" id="user-profile-modal">
+      <div class="modal-card legal-card user-profile-card">
+        <div class="modal-head">
+          <div>
+            <p class="kicker">User profile</p>
+            <h3 id="user-profile-name">Profile</h3>
+            <p id="user-profile-username">@user</p>
+          </div>
+          <button class="icon-button" id="close-user-profile-btn" type="button" aria-label="Close profile">X</button>
+        </div>
+        <div class="user-profile-body">
+          <div class="avatar xl" id="user-profile-avatar">U</div>
+          <div class="user-profile-meta">
+            <span id="user-profile-status">Offline</span>
+            <span id="user-profile-plan">FREE</span>
+          </div>
+          <div class="stack-item-actions user-profile-actions">
+            <button class="button primary" id="user-profile-message-btn" type="button">Message</button>
+            <button class="button secondary" id="user-profile-voice-btn" type="button">Voice Call</button>
+            <button class="button secondary" id="user-profile-video-btn" type="button">Video Call</button>
+            <button class="button secondary" id="user-profile-add-btn" type="button">Add Friend</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="settings-modal" id="room-creator-modal">
+      <form method="dialog" class="modal-card room-creator-card" id="room-create-form">
+        <div class="modal-head">
+          <div>
+            <p class="kicker">New room</p>
+            <h3 id="room-create-title">Create a room people actually want to join</h3>
+            <p id="room-create-subtitle">Choose the vibe, shape the access, and launch a clean shared space in a few taps.</p>
+          </div>
+          <button class="icon-button" id="close-room-creator-btn" type="button" aria-label="Close room creator">X</button>
+        </div>
+
+        <div class="settings-grid room-create-grid">
+          <label class="field">
+            <span>Room name</span>
+            <input id="room-create-name" type="text" maxlength="40" placeholder="Night squad, Study grind, Pixel party" required>
+          </label>
+          <label class="field">
+            <span>Room type</span>
+            <select id="room-create-type">
+              <option value="group">Normal group</option>
+              <option value="study">Study room</option>
+              <option value="gaming">Gaming room</option>
+              <option value="voice">Voice room</option>
+              <option value="announcement">Announcement room</option>
+            </select>
+          </label>
+          <div class="field room-create-icon-field">
+            <span>Room icon</span>
+            <div class="room-icon-card">
+              <div class="avatar" id="create-room-photo-preview">R</div>
+              <div class="room-icon-copy">
+                <strong>Give it a recognizable look</strong>
+                <span>Upload a clean icon so the room stands out instantly in chats, invites, and member lists.</span>
+              </div>
+              <div class="room-icon-actions">
+                <button class="button secondary small" id="select-room-photo-btn" type="button">Choose Icon</button>
+                <button class="button tertiary small" id="clear-room-photo-btn" type="button">Clear</button>
+              </div>
+              <input id="room-photo-input" type="file" accept="image/*" hidden>
+            </div>
+          </div>
+          <label class="field">
+            <span>Vibe tag</span>
+            <select id="room-create-mood">
+              <option value="gaming">Gaming</option>
+              <option value="study">Study</option>
+              <option value="chill">Chill</option>
+              <option value="late-night">Late Night</option>
+              <option value="meme">Meme</option>
+              <option value="motivated">Motivated</option>
+              <option value="introvert">Introvert</option>
+              <option value="need-help">Need Help</option>
+              <option value="music">Music</option>
+              <option value="creative">Creative</option>
+              <option value="busy">Busy</option>
+              <option value="vibing">Vibing</option>
+            </select>
+          </label>
+          <label class="field room-create-members-field">
+            <span>Add friends now</span>
+            <textarea id="room-create-members" rows="4" placeholder="Enter usernames separated by commas or new lines"></textarea>
+            <small>Start with your core people now, or leave it empty and invite them later.</small>
+          </label>
+          <label class="field">
+            <span>Who can message?</span>
+            <select id="room-create-posting-policy">
+              <option value="everyone">Everyone</option>
+              <option value="staff">Only owner, admins, and moderators</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Privacy</span>
+            <select id="room-create-privacy">
+              <option value="private">Private room</option>
+              <option value="public">Public discoverable room</option>
+            </select>
+          </label>
+          <label class="check-row">
+            <input id="room-create-allow-member-invites" type="checkbox">
+            <span>Let members invite accepted friends</span>
+          </label>
+          <label class="check-row">
+            <input id="room-create-allow-moderator-settings" type="checkbox">
+            <span>Let moderators help manage room settings</span>
+          </label>
+        </div>
+
+        <div class="modal-actions">
+          <button class="button secondary" id="cancel-room-create-btn" type="button">Cancel</button>
+          <button class="button primary" id="submit-room-create-btn" type="submit">Create room</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="settings-modal" id="ghost-ping-modal">
+      <form method="dialog" class="modal-card ghost-ping-modal-card" id="ghost-ping-form">
+        <div class="modal-head">
+          <div>
+            <p class="kicker">Ghost Ping</p>
+            <h3>Drop a feeling into the room</h3>
+          </div>
+          <button class="icon-button" id="close-ghost-ping-btn" type="button" aria-label="Close ghost ping">X</button>
+        </div>
+        <p class="prompt-copy">Write something real, then keep it private, share it with your vibe, or turn it into a room prompt.</p>
+        <label class="field">
+          <span>What are you feeling?</span>
+          <textarea id="ghost-ping-text" rows="4" maxlength="220" placeholder="Anyone up for late night study? Need a duo? Need someone to talk to?"></textarea>
+        </label>
+        <div class="ghost-ping-suggestions" id="ghost-ping-suggestions">
+          <button class="status-preset-chip" data-ghost-suggestion="Anyone up for a quick chill room?">Chill invite</button>
+          <button class="status-preset-chip" data-ghost-suggestion="Need a study partner for the next hour.">Study partner</button>
+          <button class="status-preset-chip" data-ghost-suggestion="Need a gaming duo right now.">Gaming duo</button>
+          <button class="status-preset-chip" data-ghost-suggestion="Anyone awake and online tonight?">Late night</button>
+        </div>
+        <div class="settings-grid ghost-ping-settings-grid">
+          <label class="field">
+            <span>Mood</span>
+            <select id="ghost-ping-mood">
+              <option value="gaming">Gaming</option>
+              <option value="study">Study</option>
+              <option value="chill">Chill</option>
+              <option value="late-night">Late Night</option>
+              <option value="meme">Meme</option>
+              <option value="motivated">Motivated</option>
+              <option value="introvert">Introvert</option>
+              <option value="need-help">Need Help</option>
+              <option value="music">Music</option>
+              <option value="creative">Creative</option>
+              <option value="busy">Busy</option>
+              <option value="vibing">Vibing</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Visibility</span>
+            <select id="ghost-ping-visibility">
+              <option value="private">Private journal</option>
+              <option value="same-vibe">Share to same-vibe users</option>
+              <option value="room-prompt">Turn into room prompt</option>
+            </select>
+          </label>
+        </div>
+        <div class="ghost-ping-mode-grid">
+          <button class="ghost-ping-mode-card active" data-ghost-mode="private" type="button">
+            <strong>Private Journal</strong>
+            <span>Keep it just for you and build your own quiet history.</span>
+          </button>
+          <button class="ghost-ping-mode-card" data-ghost-mode="same-vibe" type="button">
+            <strong>Share To Same-Vibe</strong>
+            <span>Soft discovery for people who get your mood right now.</span>
+          </button>
+          <button class="ghost-ping-mode-card" data-ghost-mode="room-prompt" type="button">
+            <strong>Turn Into Room</strong>
+            <span>Use this feeling as the seed for a live vibe room.</span>
+          </button>
+        </div>
+        <label class="check-row">
+          <input id="ghost-ping-anonymous" type="checkbox">
+          <span>Share without showing my name in the public vibe feed</span>
+        </label>
+        <div class="modal-actions">
+          <button class="button secondary" id="ghost-ping-cancel-btn" type="button">Cancel</button>
+          <button class="button primary" id="ghost-ping-submit-btn" type="submit">Send Ghost Ping</button>
+        </div>
+      </form>
+    </dialog>
+  </div>
+
+  <nav class="mobile-bottom-nav mobile-shell" id="mobile-bottom-nav" aria-label="Mobile sections">
+    <button class="section-tab active" id="mobile-nav-chats-btn" type="button"><span class="nav-icon nav-icon-home" aria-hidden="true"></span><span class="nav-label">Home</span></button>
+    <button class="section-tab" id="mobile-nav-friends-btn" type="button"><span class="nav-icon nav-icon-chats" aria-hidden="true"></span><span class="nav-label">Chats</span></button>
+    <button class="section-tab" id="mobile-nav-rooms-btn" type="button"><span class="nav-icon nav-icon-call" aria-hidden="true"></span><span class="nav-label">Calls</span></button>
+    <button class="section-tab" id="mobile-nav-fit-btn" type="button"><span class="nav-icon nav-icon-rooms" aria-hidden="true"></span><span class="nav-label">Rooms</span></button>
+    <button class="section-tab" id="mobile-nav-settings-btn" type="button"><span class="nav-icon nav-icon-profile" aria-hidden="true"></span><span class="nav-label">Profile</span></button>
+  </nav>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</body>
+</html>
+
